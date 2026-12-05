@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>3D 向量空间可视化</title>
+  <style>
+    :root{--bg:#08111f;--panel:#101d31;--panel2:#14243c;--line:#263b58;--text:#eaf2ff;--muted:#9db0ca;--cyan:#54d8ff;--orange:#ffae5d;--green:#70e0a0;--pink:#ff82bb;--purple:#b498ff;--danger:#ff798a;--shadow:0 16px 42px #0005}
+    *{box-sizing:border-box} body{margin:0;background:radial-gradient(1200px 650px at 80% -10%,#17345c 0,#08111f 58%);color:var(--text);font-family:Inter,"Segoe UI",system-ui,sans-serif;min-height:100vh}
+    header{padding:28px 34px 20px;border-bottom:1px solid #ffffff12;background:#08111fb8;backdrop-filter:blur(12px)}
+    header h1{margin:0;font-size:clamp(24px,3vw,38px);letter-spacing:.02em} header p{margin:8px 0 0;color:var(--muted);max-width:930px;line-height:1.55}
+    .layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:18px;max-width:1500px;margin:18px auto;padding:0 18px 32px}
+    .controls,.card{background:linear-gradient(150deg,#12233aeb,#0e1a2be8);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+    .controls{padding:18px;align-self:start;position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}.controls h2,.card h2{font-size:16px;margin:0 0 13px;letter-spacing:.04em}.group{padding:0 0 18px;margin:0 0 18px;border-bottom:1px solid #ffffff13}.group:last-child{border-bottom:0;margin-bottom:0}
+    .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}.field label{display:block;font-size:11px;color:var(--muted);margin:0 0 5px}.field input,.vectors{width:100%;background:#091525;border:1px solid #2b4565;border-radius:8px;color:var(--text);padding:9px 8px;font:inherit;outline:none}.field input:focus,.vectors:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #54d8ff1b}
+    .vectors{height:106px;resize:vertical;line-height:1.55;font-family:"IBM Plex Mono",Consolas,monospace;font-size:12px}.hint{font-size:11px;line-height:1.45;color:var(--muted);margin:7px 0 0}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button{border:1px solid #356084;background:#173252;color:var(--text);border-radius:9px;padding:9px 12px;font-weight:650;cursor:pointer;transition:.18s transform,.18s background,.18s border-color}button:hover{background:#21466c;border-color:#5ea6d8;transform:translateY(-1px)}button.primary{background:linear-gradient(135deg,#158db5,#2a58a8);border-color:#65d9ff}
+    .view{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:18px}.card{padding:16px;min-width:0}.card h2{display:flex;align-items:center;justify-content:space-between}.tag{font-size:11px;color:var(--muted);font-weight:500;letter-spacing:0}
+    canvas{display:block;width:100%;background:linear-gradient(145deg,#0b1829,#09121f);border:1px solid #243b57;border-radius:13px}.scene{height:min(67vh,630px);min-height:400px}.projection{height:330px}.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.metric{background:#0a1727;border:1px solid #213652;border-radius:10px;padding:10px}.metric .k{font-size:11px;color:var(--muted)}.metric .v{font-family:"IBM Plex Mono",Consolas,monospace;font-size:14px;margin-top:6px;color:var(--cyan);word-break:break-word}.metric.wide{grid-column:1/-1}
+    .legend{display:flex;gap:13px;flex-wrap:wrap;margin:11px 2px 0;color:var(--muted);font-size:11px}.legend span{display:inline-flex;align-items:center;gap:5px}.dot{width:9px;height:9px;border-radius:50%;display:inline-block}.note{margin-top:10px;color:var(--muted);font-size:12px;line-height:1.55}.status{margin-top:10px;border-radius:9px;padding:9px 10px;background:#0a1727;border:1px solid #213652;color:var(--muted);font-size:12px;line-height:1.45}.status.error{border-color:#8b3b52;color:#ffb4c2;background:#311524}.status.ok{border-color:#28654f;color:#a7f2c4}
+    .controls .group:last-of-type{border-bottom:0;margin-bottom:0;padding-bottom:0}
+    .scene{height:clamp(360px,56vh,590px);min-height:0;touch-action:none;cursor:grab}
+    .scene:active{cursor:grabbing}
+    .modes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+    .modes button{padding:7px 10px;background:#0a1727;font-size:12px}
+    .modes button[aria-pressed="true"]{background:#1b3f61;color:#b2efff;border-color:#54d8ff}
+    button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+    .field input[type="range"]{padding:0;accent-color:var(--cyan)}
+    .status.warn{border-color:#896336;color:#ffce90}
+    .table-wrap{margin-top:12px;max-height:190px;overflow:auto;border:1px solid #213652;border-radius:10px;background:#0a1727}
+    table{width:100%;border-collapse:collapse;font:12px "IBM Plex Mono",Consolas,monospace;text-align:right}
+    th,td{padding:7px 12px;border-bottom:1px solid #ffffff14}
+    th{position:sticky;top:0;background:#14243c;color:var(--muted)}
+    th:first-child,td:first-child{text-align:left}
+    @media(max-width:1050px){.layout{grid-template-columns:1fr}.controls{position:static;max-height:none}.view{grid-template-columns:1fr 1fr}.scene{height:450px}}
+    @media(max-width:720px){header{padding:22px 18px 16px}.layout{padding:0 12px 24px}.view{grid-template-columns:1fr}.scene{height:440px;min-height:330px}.projection{height:300px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>3D 向量空间实验室</h1>
+    <p>在三维空间中观察向量，切换新基、PCA 投影和施密特正交化视图。</p>
+  </header>
+  <main class="layout">
+    <aside class="controls">
+      <section class="group">
+        <h2>当前向量 <span class="tag">v = (x, y, z)</span></h2>
+        <div class="row">
+          <div class="field"><label for="vx">x</label><input id="vx" type="number" step="any" value="2" /></div>
+          <div class="field"><label for="vy">y</label><input id="vy" type="number" step="any" value="1" /></div>
+          <div class="field"><label for="vz">z</label><input id="vz" type="number" step="any" value="2" /></div>
+        </div>
+      </section>
+      <section class="group">
+        <h2>新基向量 <span class="tag">列向量 b₁, b₂, b₃</span></h2>
+        <div class="field"><label for="b1">b₁</label><input id="b1" value="1, 1, 0" /></div>
+        <div class="field" style="margin-top:8px"><label for="b2">b₂</label><input id="b2" value="0, 1, 1" /></div>
+        <div class="field" style="margin-top:8px"><label for="b3">b₃</label><input id="b3" value="1, 0, 1" /></div>
+        <p class="hint">输入格式支持逗号、空格或分号分隔，例如 <code>1, 2, 0</code>。</p>
+      </section>
+      <section class="group">
+        <h2><label for="vectorList">3D 向量组</label></h2>
+        <textarea class="vectors" id="vectorList" spellcheck="false">1, 1, 0
+2, 0, 1
+-1, 1, 2
+0, 2, 1
+1, -1, 1</textarea>
+        <p class="hint">每行一个三维向量，用于 PCA 降维和施密特正交化。</p>
+      </section>
+      <section class="group">
+        <h2>观察角度</h2>
+        <div class="field"><label for="yaw">水平旋转 <span id="yawValue">-35°</span></label><input id="yaw" type="range" min="-180" max="180" value="-35" /></div>
+        <div class="field" style="margin-top:9px"><label for="pitch">俯仰角 <span id="pitchValue">22°</span></label><input id="pitch" type="range" min="-80" max="80" value="22" /></div>
+        <div class="field" style="margin-top:9px"><label for="zoom">缩放 <span id="zoomValue">1.00×</span></label><input id="zoom" type="range" min="70" max="160" value="100" /></div>
+      </section>
+      <div class="buttons"><button class="primary" id="updateBtn">更新全部视图</button><button id="exampleBtn">载入示例</button><button id="resetBtn">重置视角</button></div>
+      <div id="status" class="status" role="status" aria-live="polite">修改输入后点击“更新全部视图”。</div>
+    </aside>
+    <section class="view">
+      <article class="card">
+        <h2>3D 几何视图 <span class="tag">拖动旋转</span></h2>
+        <div class="modes" role="group" aria-label="三维视图">
+          <button type="button" data-mode="standard" aria-pressed="true">标准基</button>
+          <button type="button" data-mode="basis" aria-pressed="false">新基</button>
+          <button type="button" data-mode="pca" aria-pressed="false">PCA 投影</button>
+          <button type="button" data-mode="gram" aria-pressed="false">施密特正交化</button>
+        </div>
+        <canvas id="sceneCanvas" class="scene" width="900" height="620" role="img" aria-label="可旋转的三维向量图"></canvas>
+        <p id="sceneLegend" class="note"></p>
+        <div class="info-grid">
+          <div class="metric"><div class="k">向量长度 ‖v‖</div><div class="v" id="normValue">—</div></div>
+          <div class="metric"><div class="k">基矩阵行列式 det(B)</div><div class="v" id="detValue">—</div></div>
+          <div class="metric wide"><div class="k">v 在新基 B 下的坐标 c，满足 Bc = v</div><div class="v" id="coordsValue">—</div></div>
+        </div>
+      </article>
+      <article class="card">
+        <h2>二维降维投影 <span class="tag">PCA 主成分平面</span></h2>
+        <canvas id="projectionCanvas" class="projection" width="560" height="330" role="img" aria-label="PCA 二维散点图，数据见下方表格"></canvas>
+        <div class="info-grid">
+          <div class="metric"><div class="k">PC1 方差 λ₁</div><div class="v" id="lambda1">—</div></div>
+          <div class="metric"><div class="k">PC2 方差 λ₂</div><div class="v" id="lambda2">—</div></div>
+        </div>
+        <div class="table-wrap">
+          <table aria-label="各向量的二维投影坐标">
+            <thead><tr><th scope="col">点</th><th scope="col">PC1</th><th scope="col">PC2</th></tr></thead>
+            <tbody id="projectionRows"></tbody>
+          </table>
+        </div>
+        <p class="note" id="projectionNote">以样本均值为原点，沿方差最大的两个正交方向投影。</p>
+      </article>
+      <article class="card" style="grid-column:1/-1">
+        <h2>施密特正交化结果 <span class="tag">按输入顺序处理线性无关向量</span></h2>
+        <div id="gramResult" class="info-grid"></div>
+      </article>
+    </section>
+  </main>
+  <script>
+    "use strict";
+
+    const $ = (id) => document.getElementById(id);
+    const origin = [0, 0, 0];
+    const standardBasis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    const axisColors = ["#ff889d", "#78e0a7", "#92a8ff"];
+    const basisColors = ["#ffbe78", "#f58bd1", "#bca9ff"];
+    const pointColors = ["#54d8ff", "#ffae5d", "#70e0a0", "#ff82bb", "#b498ff"];
+    const cyan = "#54d8ff";
+    const green = "#70e0a0";
+    const modeLabels = {
+      standard: "青色箭头为 v，e₁、e₂、e₃ 是标准正交基。",
+      basis: "虚线依次连接 c₁b₁、c₂b₂、c₃b₃，终点与 v 一致。",
+      pca: "空心点为输入端点，虚线连到主成分平面上的实心投影点。",
+      gram: "浅色 uᵢ 为输入向量，绿色 qⱼ 为生成的单位正交向量。",
+    };
+    const example = {
+      vx: "2", vy: "1", vz: "2",
+      b1: "1, 1, 0", b2: "0, 1, 1", b3: "1, 0, 1",
+      vectorList: "1, 1, 0\n2, 0, 1\n-1, 1, 2\n0, 2, 1\n1, -1, 1",
+    };
+
+    let mode = "standard";
+    let state;
+    let drag;
+
+    const add = (a, b) => a.map((x, i) => x + b[i]);
+    const subtract = (a, b) => a.map((x, i) => x - b[i]);
+    const scale = (vector, factor) => vector.map(x => x * factor);
+    const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
+    const norm = (vector) => Math.hypot(...vector);
+    const maxComponent = (vector) => Math.max(...vector.map(Math.abs));
+
+    function fmt(number) {
+      if (!Number.isFinite(number)) return String(number);
+      if (number === 0) return "0";
+      const magnitude = Math.abs(number);
+      if (magnitude < 0.0001 || magnitude >= 1e6) return number.toExponential(3);
+      return String(Number(number.toFixed(4)));
+    }
+
+    function fmtVec(vector) {
+      return "(" + vector.map(fmt).join(", ") + ")";
+    }
+
+    function parseVec(text, label) {
+      const parts = text.trim().split(/[\s,;，；]+/);
+      const numberPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+      const values = parts.map(Number);
+      if (parts.length !== 3 || !parts.every(part => numberPattern.test(part)) ||
+          !values.every(Number.isFinite)) {
+        throw new Error(label + "需要填写 3 个有限数值。");
+      }
+      return values;
+    }
+
+    function readInputs() {
+      const components = ["vx", "vy", "vz"].map(id => $(id).valueAsNumber);
+      if (!components.every(Number.isFinite)) {
+        throw new Error("请填写 v 的 x、y、z 三个坐标。");
+      }
+      const basis = [1, 2, 3].map(i => parseVec($("b" + i).value, "基向量 b" + i));
+      const vectors = [];
+      $("vectorList").value.split(/\r?\n/).forEach((line, i) => {
+        if (line.trim()) vectors.push(parseVec(line, "向量组第 " + (i + 1) + " 行"));
+      });
+      if (!vectors.length) throw new Error("请在向量组中至少填写一个三维向量。");
+      return { vector: components, basis, vectors };
+    }
+
+    // B 的三列是 b₁、b₂、b₃。先缩放各列，再用带部分主元的消元法求 Bc = v。
+    function changeBasis(basis, vector) {
+      const columnScales = basis.map(maxComponent);
+      if (columnScales.includes(0)) return { coordinates: null, determinant: 0 };
+      const vectorScale = maxComponent(vector) || 1;
+      const rows = vector.map((value, i) => [
+        ...basis.map((column, j) => column[i] / columnScales[j]),
+        value / vectorScale,
+      ]);
+
+      let determinant = 1;
+      for (let col = 0; col < 3; col++) {
+        let pivot = col;
+        for (let row = col + 1; row < 3; row++) {
+          if (Math.abs(rows[row][col]) > Math.abs(rows[pivot][col])) pivot = row;
+        }
+        const divisor = rows[pivot][col];
+        if (Math.abs(divisor) <= 32 * Number.EPSILON) {
+          return { coordinates: null, determinant: 0 };
+        }
+        if (pivot !== col) {
+          [rows[col], rows[pivot]] = [rows[pivot], rows[col]];
+          determinant *= -1;
+        }
+        determinant *= divisor;
+        for (let j = col; j < 4; j++) rows[col][j] /= divisor;
+        for (let row = 0; row < 3; row++) {
+          if (row === col) continue;
+          const multiplier = rows[row][col];
+          for (let j = col; j < 4; j++) rows[row][j] -= multiplier * rows[col][j];
+        }
+      }
+      determinant = columnScales.reduce((result, factor) => result * factor, determinant);
+      const coordinates = rows.map((row, i) => {
+        const ratio = vectorScale / columnScales[i];
+        return Number.isFinite(ratio) && ratio !== 0
+          ? row[3] * ratio : (row[3] * vectorScale) / columnScales[i];
+      });
+      return { coordinates, determinant };
+    }
+
+    // 对残量逐次减去投影，再重复一轮以降低浮点误差。
+    function gramSchmidt(vectors) {
+      const basis = [];
+      const omitted = [];
+      vectors.forEach((vector, index) => {
+        const magnitude = maxComponent(vector);
+        if (magnitude === 0 || basis.length === 3) {
+          omitted.push(index + 1);
+          return;
+        }
+        let residual = vector.map(x => x / magnitude);
+        for (let pass = 0; pass < 2; pass++) {
+          for (const { unit } of basis) {
+            residual = subtract(residual, scale(unit, dot(residual, unit)));
+          }
+        }
+        const length = norm(residual);
+        if (length <= 32 * Number.EPSILON) omitted.push(index + 1);
+        else basis.push({ unit: scale(residual, 1 / length), source: index + 1 });
+      });
+      return { basis, omitted };
+    }
+
+    // Jacobi 旋转将对称协方差矩阵对角化，旋转的累积矩阵给出特征向量。
+    function symmetricEigen(matrix) {
+      const directions = standardBasis.map(row => row.slice());
+      for (let step = 0; step < 40; step++) {
+        let [p, q] = [0, 1];
+        for (const [i, j] of [[0, 2], [1, 2]]) {
+          if (Math.abs(matrix[i][j]) > Math.abs(matrix[p][q])) [p, q] = [i, j];
+        }
+        const crossTerm = matrix[p][q];
+        const diagonalScale = Math.max(...matrix.map((row, i) => Math.abs(row[i])));
+        if (Math.abs(crossTerm) <= 8 * Number.EPSILON * diagonalScale || crossTerm === 0) break;
+        const slope = (matrix[q][q] - matrix[p][p]) / (2 * crossTerm);
+        const t = Math.sign(slope || 1) / (Math.abs(slope) + Math.hypot(1, slope));
+        const cosine = 1 / Math.hypot(1, t);
+        const sine = t * cosine;
+
+        matrix[p][p] -= t * crossTerm;
+        matrix[q][q] += t * crossTerm;
+        matrix[p][q] = matrix[q][p] = 0;
+        for (let i = 0; i < 3; i++) {
+          if (i !== p && i !== q) {
+            const [a, b] = [matrix[i][p], matrix[i][q]];
+            matrix[i][p] = matrix[p][i] = cosine * a - sine * b;
+            matrix[i][q] = matrix[q][i] = sine * a + cosine * b;
+          }
+          const [a, b] = [directions[i][p], directions[i][q]];
+          directions[i][p] = cosine * a - sine * b;
+          directions[i][q] = sine * a + cosine * b;
+        }
+      }
+      return [0, 1, 2].sort((a, b) => matrix[b][b] - matrix[a][a]).map(i => {
+        const direction = directions.map(row => row[i]);
+        const largest = direction.reduce((a, b) => Math.abs(a) >= Math.abs(b) ? a : b);
+        return {
+          value: Math.max(0, matrix[i][i]),
+          direction: largest < 0 ? scale(direction, -1) : direction,
+        };
+      });
+    }
+
+    function projectPCA(points) {
+      const magnitude = points.reduce((max, point) => Math.max(max, maxComponent(point)), 0) || 1;
+      const scaled = points.map(point => point.map(x => x / magnitude));
+      const center = scaled.reduce(add, origin).map(x => x / scaled.length);
+      const centered = scaled.map(point => subtract(point, center));
+      const cov = standardBasis.map((_, i) => standardBasis.map((_, j) =>
+        centered.reduce((total, v) => total + v[i] * v[j], 0) / centered.length
+      ));
+      const eigen = symmetricEigen(cov);
+      const directions = eigen.slice(0, 2).map(e => e.direction);
+      const coordinates = centered.map(point => directions.map(direction => dot(point, direction)));
+      return { magnitude, scaled, center, eigen, directions, coordinates };
+    }
+
+    function canvasFrame(id) {
+      const canvas = $(id);
+      const { width, height } = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      const pixelWidth = Math.round(width * ratio);
+      const pixelHeight = Math.round(height * ratio);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.font = "12px Inter, system-ui, sans-serif";
+      ctx.lineCap = "round";
+      return { ctx, width, height };
+    }
+
+    function label(ctx, point, text, color = "#eaf2ff", offset = [7, -7]) {
+      if (!text) return;
+      ctx.fillStyle = color;
+      ctx.fillText(text, point[0] + offset[0], point[1] + offset[1]);
+    }
+
+    function segment(ctx, from, to, color, width = 1, dashed = false) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dashed ? [5, 5] : []);
+      ctx.beginPath();
+      ctx.moveTo(...from);
+      ctx.lineTo(...to);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function marker(ctx, point, color, radius = 4, hollow = false) {
+      ctx.beginPath();
+      ctx.arc(...point, radius, 0, 2 * Math.PI);
+      ctx.fillStyle = hollow ? "#0b1728" : color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function arrow(ctx, from, to, color, text, options = {}) {
+      const { width = 2, dashed = false, offset } = options;
+      const distance = norm(subtract(to, from));
+      if (distance < 4) marker(ctx, to, color, 3);
+      else {
+        segment(ctx, from, to, color, width, dashed);
+        const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
+        const head = Math.min(distance, 7 + width);
+        ctx.beginPath();
+        ctx.moveTo(...to);
+        for (const side of [-1, 1]) {
+          ctx.lineTo(
+            to[0] - head * Math.cos(angle + side * 0.45),
+            to[1] - head * Math.sin(angle + side * 0.45)
+          );
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+      label(ctx, to, text, color, offset);
+    }
+
+    function camera(width, height, extent) {
+      const radians = Math.PI / 180;
+      const yaw = Number($("yaw").value) * radians;
+      const pitch = Number($("pitch").value) * radians;
+      const [cosYaw, sinYaw] = [Math.cos(yaw), Math.sin(yaw)];
+      const [cosPitch, sinPitch] = [Math.cos(pitch), Math.sin(pitch)];
+      const pixels = Math.min(width, height) * 0.33 * Number($("zoom").value) / 100;
+      return (point) => {
+        const [x, y, z] = point.map(value => value / extent);
+        const right = x * cosYaw - y * sinYaw;
+        const depth = x * sinYaw + y * cosYaw;
+        return [width / 2 + right * pixels, height / 2 + (depth * sinPitch - z * cosPitch) * pixels];
+      };
+    }
+
+    function drawGrid(ctx, project, extent, showUnits) {
+      const gridExtent = extent * 0.9;
+      for (let i = -5; i <= 5; i++) {
+        const d = i / 5 * gridExtent;
+        segment(ctx, project([d, -gridExtent, 0]), project([d, gridExtent, 0]), "#203650");
+        segment(ctx, project([-gridExtent, d, 0]), project([gridExtent, d, 0]), "#203650");
+      }
+      standardBasis.forEach((unit, i) => {
+        const negative = project(scale(unit, -gridExtent));
+        const positive = project(scale(unit, gridExtent));
+        segment(ctx, negative, positive, "#526681", 1, true);
+        const axisName = ["x", "y", "z"][i];
+        label(ctx, positive, axisName, axisColors[i], [8, 12]);
+        if (showUnits) {
+          const start = project(origin);
+          const end = project(unit);
+          if (norm(subtract(end, start)) >= 7) {
+            arrow(ctx, start, end, axisColors[i], ["e₁", "e₂", "e₃"][i]);
+          }
+        }
+      });
+      label(ctx, project(origin), "O", "#9db0ca", [-15, 16]);
+    }
+
+    function basisPath({ basis, coordinates }) {
+      if (!coordinates || !coordinates.every(Number.isFinite)) return [];
+      return basis.reduce((points, b, i) => {
+        points.push(add(points[i], scale(b, coordinates[i])));
+        return points;
+      }, [origin]);
+    }
+
+    function pcaGeometry(pca) {
+      const [first, second] = pca.directions;
+      const pointOnPlane = ([x, y]) => add(pca.center, add(scale(first, x), scale(second, y)));
+      const radius = pca.coordinates.reduce((max, p) => Math.max(max, maxComponent(p)), 0);
+      const half = radius ? radius * 1.12 : 0.55;
+      const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(pointOnPlane);
+      return { pointOnPlane, half, corners, points: pca.coordinates.map(pointOnPlane) };
+    }
+
+    function drawScene() {
+      if (!state) return;
+      const { ctx, width, height } = canvasFrame("sceneCanvas");
+      const path = mode === "basis" ? basisPath(state) : [];
+      const pca = mode === "pca" ? pcaGeometry(state.pca) : null;
+      const visible = {
+        standard: [state.vector],
+        basis: [state.vector, ...state.basis, ...path],
+        pca: pca ? [...state.pca.scaled, ...pca.corners] : [],
+        gram: state.vectors,
+      }[mode];
+      const extent = visible.reduce((max, v) => Math.max(max, maxComponent(v)), 1);
+      const project = camera(width, height, extent);
+      const start = project(origin);
+
+      drawGrid(ctx, project, extent, mode === "standard" || mode === "basis");
+      if (mode === "basis") {
+        state.basis.forEach((b, i) => {
+          arrow(ctx, start, project(b), basisColors[i], "b" + (i + 1), { offset: [9, 13] });
+        });
+        for (let i = 1; i < path.length; i++) {
+          if (state.coordinates[i - 1] === 0) continue;
+          const from = project(path[i - 1]);
+          const to = project(path[i]);
+          segment(ctx, from, to, basisColors[i - 1], 2, true);
+          label(ctx, scale(add(from, to), 0.5), ["c₁b₁", "c₂b₂", "c₃b₃"][i - 1], basisColors[i - 1]);
+        }
+      }
+      if (mode === "standard" || mode === "basis") {
+        arrow(ctx, start, project(state.vector), cyan, "v", { width: 3, offset: [9, -10] });
+      }
+      if (mode === "pca") {
+        ctx.beginPath();
+        pca.corners.map(project).forEach((point, i) => i ? ctx.lineTo(...point) : ctx.moveTo(...point));
+        ctx.closePath();
+        ctx.fillStyle = "#54d8ff20";
+        ctx.strokeStyle = "#54d8ff80";
+        ctx.lineWidth = 1;
+        ctx.fill();
+        ctx.stroke();
+        const center = project(state.pca.center);
+        arrow(ctx, center, project(pca.pointOnPlane([pca.half, 0])), "#8ddcff", "PC1");
+        arrow(ctx, center, project(pca.pointOnPlane([0, pca.half])), "#8ddcff", "PC2");
+        pca.points.forEach((point, i) => {
+          const original = project(state.pca.scaled[i]);
+          const projected = project(point);
+          const color = pointColors[i % pointColors.length];
+          segment(ctx, original, projected, color, 1, true);
+          marker(ctx, original, color, 4, true);
+          marker(ctx, projected, color);
+          label(ctx, projected, String(i + 1), color);
+        });
+      }
+      if (mode === "gram") {
+        state.vectors.forEach((v, i) => {
+          arrow(ctx, start, project(v), "#9bb0c7", "u" + (i + 1), { width: 1.2, offset: [6, 15] });
+        });
+        state.gram.basis.forEach(({ unit }, i) => {
+          arrow(ctx, start, project(unit), green, "q" + (i + 1), { width: 2.6 });
+        });
+      }
+    }
+
+    function drawProjection() {
+      if (!state) return;
+      const { ctx, width, height } = canvasFrame("projectionCanvas");
+      const coordinates = state.pca.coordinates;
+      const extent = coordinates.reduce((max, point) => Math.max(max, maxComponent(point)), 0) || 1;
+      const cx = width / 2;
+      const cy = height / 2;
+      const pixels = Math.min(width, height) * 0.36;
+      for (let i = -4; i <= 4; i++) {
+        const offset = i / 4 * pixels;
+        const color = i === 0 ? "#637b9a" : "#203650";
+        segment(ctx, [16, cy + offset], [width - 16, cy + offset], color);
+        segment(ctx, [cx + offset, 16], [cx + offset, height - 16], color);
+      }
+      label(ctx, [width - 44, cy], "PC1", "#9db0ca");
+      label(ctx, [cx, 25], "PC2", "#9db0ca");
+      coordinates.forEach(([x, y], i) => {
+        const point = [cx + x / extent * pixels, cy - y / extent * pixels];
+        const color = pointColors[i % pointColors.length];
+        marker(ctx, point, color);
+        label(ctx, point, String(i + 1), color);
+      });
+    }
+
+    function metric(labelText, valueText, wide = false) {
+      const card = document.createElement("div");
+      card.className = wide ? "metric wide" : "metric";
+      const title = document.createElement("div");
+      title.className = "k";
+      title.textContent = labelText;
+      const value = document.createElement("div");
+      value.className = "v";
+      value.textContent = valueText;
+      card.append(title, value);
+      return card;
+    }
+
+    function renderResults() {
+      const { vector, coordinates, determinant, pca, gram } = state;
+      $("normValue").textContent = fmt(norm(vector));
+      $("detValue").textContent = coordinates ? fmt(determinant) : "≈ 0";
+      $("coordsValue").textContent = coordinates ? fmtVec(coordinates) : "三个基向量数值上线性相关";
+      pca.eigen.slice(0, 2).forEach(({ value }, i) => {
+        $("lambda" + (i + 1)).textContent = fmt(value * pca.magnitude * pca.magnitude);
+      });
+      $("projectionRows").replaceChildren(...pca.coordinates.map((point, i) => {
+        const row = document.createElement("tr");
+        row.insertCell().textContent = "p" + (i + 1);
+        for (const value of point) row.insertCell().textContent = fmt(value * pca.magnitude);
+        return row;
+      }));
+      const totalVariance = pca.eigen.reduce((sum, e) => sum + e.value, 0);
+      const fraction = (pca.eigen[0].value + pca.eigen[1].value) / totalVariance;
+      $("projectionNote").textContent = totalVariance > 0
+        ? "投影以样本均值为原点，保留 " + (100 * fraction).toFixed(1) + "% 的总方差。"
+        : "样本总方差为 0，投影坐标都在原点。";
+
+      const results = gram.basis.map(({ unit, source }, i) =>
+        metric("q" + (i + 1) + " · 来自 u" + source, fmtVec(unit))
+      );
+      if (gram.omitted.length) {
+        results.push(metric("零向量或数值上线性相关的输入", gram.omitted.map(i => "u" + i).join("、"), true));
+      }
+      $("gramResult").replaceChildren(...results);
+    }
+
+    function setMode(next) {
+      mode = next;
+      for (const button of document.querySelectorAll("[data-mode]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+      }
+      $("sceneLegend").textContent = mode === "basis" && state && !state.coordinates
+        ? "新基向量数值上线性相关，无法绘制坐标分解。" : modeLabels[mode];
+      drawScene();
+    }
+
+    function update() {
+      let inputs;
+      try {
+        inputs = readInputs();
+      } catch (error) {
+        $("status").textContent = error.message + " 图表仍显示上次计算结果。";
+        $("status").className = "status error";
+        return;
+      }
+      state = {
+        ...inputs,
+        ...changeBasis(inputs.basis, inputs.vector),
+        gram: gramSchmidt(inputs.vectors),
+        pca: projectPCA(inputs.vectors),
+      };
+      renderResults();
+      setMode(mode);
+      drawProjection();
+      $("status").textContent = state.coordinates
+        ? "已更新，向量组共有 " + state.vectors.length + " 个向量。"
+        : "已更新。给出的基向量数值上线性相关，无法求唯一的新基坐标。";
+      $("status").className = state.coordinates ? "status ok" : "status warn";
+    }
+
+    function updateView() {
+      $("yawValue").textContent = $("yaw").value + "°";
+      $("pitchValue").textContent = $("pitch").value + "°";
+      $("zoomValue").textContent = (Number($("zoom").value) / 100).toFixed(2) + "×";
+      drawScene();
+    }
+
+    $("updateBtn").addEventListener("click", update);
+    $("exampleBtn").addEventListener("click", () => {
+      for (const [id, value] of Object.entries(example)) $(id).value = value;
+      update();
+    });
+    $("resetBtn").addEventListener("click", () => {
+      $("yaw").value = -35;
+      $("pitch").value = 22;
+      $("zoom").value = 100;
+      updateView();
+    });
+    for (const id of ["yaw", "pitch", "zoom"]) $(id).addEventListener("input", updateView);
+    for (const button of document.querySelectorAll("[data-mode]")) {
+      button.addEventListener("click", () => setMode(button.dataset.mode));
+    }
+
+    const scene = $("sceneCanvas");
+    scene.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      scene.setPointerCapture(event.pointerId);
+      drag = {
+        id: event.pointerId, x: event.clientX, y: event.clientY,
+        yaw: Number($("yaw").value), pitch: Number($("pitch").value),
+      };
+    });
+    scene.addEventListener("pointermove", event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const yaw = drag.yaw + (event.clientX - drag.x) * 0.55;
+      $("yaw").value = ((yaw + 180) % 360 + 360) % 360 - 180;
+      $("pitch").value = Math.max(-80, Math.min(80, drag.pitch + (event.clientY - drag.y) * 0.55));
+      updateView();
+    });
+    scene.addEventListener("lostpointercapture", event => {
+      if (drag?.id === event.pointerId) drag = null;
+    });
+    window.addEventListener("resize", () => {
+      drawScene();
+      drawProjection();
+    });
+
+    updateView();
+    update();
+  </script>
+</body>
+</html>
